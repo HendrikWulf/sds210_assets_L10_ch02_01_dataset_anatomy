@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dataset Anatomy Visualizer</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 850px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        h3 {
+            margin-top: 0;
+            color: #1e293b;
+            text-align: center;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 10px;
+        }
+        .layout {
+            display: flex;
+            gap: 25px;
+            margin-top: 15px;
+            align-items: stretch;
+            flex-wrap: wrap;
+        }
+        
+        /* Left: Jupyter HTML Repr */
+        .repr-section {
+            flex: 1;
+            min-width: 300px;
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            padding: 15px;
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+        .repr-header {
+            font-family: sans-serif;
+            font-weight: bold;
+            color: #475569;
+            text-transform: uppercase;
+            font-size: 0.8rem;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 5px;
+        }
+        .repr-row {
+            padding: 10px;
+            margin-bottom: 5px;
+            background: #f8fafc;
+            border-left: 3px solid #cbd5e1;
+            border-radius: 0 4px 4px 0;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .repr-row:hover, .repr-row.active {
+            background: #e0f2fe;
+            border-left-color: #0284c7;
+        }
+        .repr-row strong { color: #0f172a; }
+        .repr-row span { color: #64748b; }
+        .repr-sub {
+            padding-left: 20px;
+            font-size: 0.85rem;
+            color: #475569;
+            margin-top: 5px;
+        }
+
+        /* Right: 3D Cube Mental Model */
+        .cube-section {
+            flex: 1.2;
+            min-width: 350px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f1f5f9;
+            border-radius: 8px;
+            border: 2px dashed #cbd5e1;
+            position: relative;
+            padding: 40px;
+            perspective: 1000px;
+            overflow: visible;
+            min-height: 340px;
+        }
+        .cube-wrapper {
+            position: relative;
+            width: 150px;
+            height: 150px;
+            transform-style: preserve-3d;
+            transform: rotateX(60deg) rotateZ(-45deg);
+            transition: all 0.5s ease;
+        }
+        
+        /* Data Variables (Blocks) */
+        .layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 2px;
+            transform-style: preserve-3d;
+        }
+        .cell {
+            background: rgba(148, 163, 184, 0.15);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            transition: all 0.4s;
+        }
+        body[data-hover="vars"] .cell {
+            background: rgba(16, 185, 129, 0.6);
+            border: 1px solid #059669;
+            box-shadow: inset 0 0 10px rgba(255,255,255,0.5);
+        }
+
+        /* Dimensions (Axes) */
+        .axis {
+            position: absolute;
+            background: #94a3b8;
+            transition: all 0.4s;
+        }
+        .axis-x { bottom: -10px; left: 0; width: 100%; height: 4px; }
+        .axis-y { top: 0; right: -10px; width: 4px; height: 100%; }
+        .axis-z { top: 100%; left: -10px; width: 4px; height: 100px; transform-origin: top; transform: rotateX(-90deg); }
+        body[data-hover="dims"] .axis {
+            background: #ef4444;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+        }
+
+        /* Dimension axis labels */
+        .axis-label {
+            position: absolute;
+            z-index: 20;
+            font-family: sans-serif;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            color: #64748b;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            border-radius: 999px;
+            padding: 2px 8px;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0.75;
+            left: 50%;
+            top: 50%;
+            transition: color 0.35s, border-color 0.35s, box-shadow 0.35s, opacity 0.35s;
+            transform-origin: center;
+        }
+
+        /*
+           The cube is rotated with rotateX(60deg) rotateZ(-45deg).
+           These screen-space label rotations match the projected direction
+           of the visible dimension axes.
+        */
+        .label-lon {
+            transform: translate(-50%, -50%) rotate(-26deg);
+        }
+        .label-lat {
+            transform: translate(-50%, -50%) rotate(26deg);
+        }
+        .label-time {
+            transform: translate(-50%, -50%) rotate(-90deg);
+        }
+        body[data-hover="dims"] .axis-label {
+            opacity: 1;
+            color: #dc2626;
+            border-color: rgba(239, 68, 68, 0.35);
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
+        }
+        body[data-hover="coords"] .axis-label {
+            opacity: 1;
+            color: #2563eb;
+            border-color: rgba(37, 99, 235, 0.30);
+            box-shadow: 0 0 10px rgba(37, 99, 235, 0.20);
+        }
+
+        /* Attributes (Metadata Card) */
+        .attr-card {
+            position: absolute;
+            top: 20px; right: 20px;
+            background: white;
+            border: 1px solid #cbd5e1;
+            padding: 10px;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-family: sans-serif;
+            font-size: 0.75rem;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.4s;
+            pointer-events: none;
+        }
+        body[data-hover="attrs"] .attr-card {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .explanation {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e0f2fe;
+            border-left: 4px solid #0284c7;
+            color: #0369a1;
+            border-radius: 4px;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            min-height: 60px;
+        }
+    </style>
+</head>
+<body data-hover="none">
+
+<div class="container">
+    <h3>Dataset Anatomy Visualizer</h3>
+    
+    <div class="layout">
+        <div class="repr-section">
+            <div class="repr-header">xarray.Dataset</div>
+            
+            <div class="repr-row" onmouseenter="setHover('dims')" onmouseleave="setHover('none')">
+                <strong>Dimensions:</strong> <span>(time: 3, lat: 4, lon: 4)</span>
+            </div>
+            
+            <div class="repr-row" onmouseenter="setHover('coords')" onmouseleave="setHover('none')">
+                <strong>Coordinates:</strong>
+                <div class="repr-sub">
+                    <strong>time</strong> (time) datetime64[ns] 2024-01-01 ...<br>
+                    <strong>lat</strong> (lat) float64 45.0 46.0 47.0 48.0<br>
+                    <strong>lon</strong> (lon) float64 10.0 11.0 12.0 13.0
+                </div>
+            </div>
+            
+            <div class="repr-row" onmouseenter="setHover('vars')" onmouseleave="setHover('none')">
+                <strong>Data variables:</strong>
+                <div class="repr-sub">
+                    <strong>temperature</strong> (time, lat, lon) float32 ...
+                </div>
+            </div>
+            
+            <div class="repr-row" onmouseenter="setHover('attrs')" onmouseleave="setHover('none')">
+                <strong>Attributes:</strong>
+                <div class="repr-sub">
+                    <strong>conventions:</strong> CF-1.6<br>
+                    <strong>author:</strong> Spatial Data Science Lab
+                </div>
+            </div>
+        </div>
+
+        <div class="cube-section">
+            <div class="cube-wrapper" id="cube">
+                <div class="axis axis-x"></div>
+                <div class="axis axis-y"></div>
+                <div class="axis axis-z"></div>
+                
+                </div>
+
+            <div class="axis-label label-lon">Longitude</div>
+            <div class="axis-label label-lat">Latitude</div>
+            <div class="axis-label label-time">Time</div>
+            
+            <div class="attr-card">
+                <b>Global Metadata</b><br>
+                Conventions: CF-1.6<br>
+                Author: SDS Lab
+            </div>
+        </div>
+    </div>
+    
+    <div class="explanation" id="explanation">
+        Hover over the different rows in the interactive Jupyter HTML representation to see exactly how they map to the physical structure of a Data Cube!
+    </div>
+</div>
+
+<script>
+    const cube = document.getElementById('cube');
+    const gridSize = 4;
+    const timeSteps = 3;
+    const layerSpacing = 35; 
+
+    /*
+       Position dimension labels from the actual rendered axis elements.
+       This avoids manual percentage offsets drifting away from the axes
+       when the explorer is embedded at different widths.
+    */
+    function positionAxisLabels() {
+        const section = document.querySelector('.cube-section');
+        const sectionRect = section.getBoundingClientRect();
+
+        function placeLabel(labelSelector, axisSelector, offsetX, offsetY) {
+            const label = document.querySelector(labelSelector);
+            const axis = document.querySelector(axisSelector);
+            const axisRect = axis.getBoundingClientRect();
+
+            const axisCenterX = (axisRect.left + axisRect.right) / 2 - sectionRect.left;
+            const axisCenterY = (axisRect.top + axisRect.bottom) / 2 - sectionRect.top;
+
+            label.style.left = `${axisCenterX + offsetX}px`;
+            label.style.top = `${axisCenterY + offsetY}px`;
+        }
+
+        // Offsets place each label beside, not on top of, its axis.
+        placeLabel('.label-lon', '.axis-x', 24, 22);
+        placeLabel('.label-lat', '.axis-y', 38, -18);
+        placeLabel('.label-time', '.axis-z', -40, 0);
+    }
+
+    // Build the grid blocks
+    for (let t = 0; t < timeSteps; t++) {
+        let layer = document.createElement('div');
+        layer.className = 'layer';
+        layer.style.transform = `translateZ(${t * layerSpacing}px)`;
+        
+        for (let i = 0; i < gridSize * gridSize; i++) {
+            let cell = document.createElement('div');
+            cell.className = 'cell';
+            layer.appendChild(cell);
+        }
+        cube.appendChild(layer);
+    }
+
+    requestAnimationFrame(positionAxisLabels);
+    window.addEventListener('resize', positionAxisLabels);
+
+    const expText = {
+        'none': 'Hover over the different rows in the interactive Jupyter HTML representation to see exactly how they map to the physical structure of a Data Cube!',
+        'dims': '<b>Dimensions</b> simply define the physical shape and skeleton of the matrix (the lengths of the X, Y, and Z axes).',
+        'coords': '<b>Coordinates</b> provide the human-readable labels (tick marks) mapped exactly along those dimensions, like specific dates or geographic degrees.',
+        'vars': '<b>Data variables</b> represent the actual physical measurements (the millions of numerical values) stored inside the 3D volume of the grid.',
+        'attrs': '<b>Attributes</b> hold global metadata (like a sticky note attached to the side of the cube) that provides overarching context for the dataset.'
+    };
+
+    function setHover(state) {
+        document.body.setAttribute('data-hover', state);
+        document.getElementById('explanation').innerHTML = expText[state];
+    }
+</script>
+
+</body>
+</html>
